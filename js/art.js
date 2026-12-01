@@ -201,19 +201,26 @@ export function person(who, dir, step = 0, sit = false, type = 0) {
 // ============================================================
 //  SILLA GIRATORIA (20x28, piso en la fila 26 → se dibuja en (x-10, y-26))
 // ============================================================
-export const CHAIR_COL = {
-  yo: { c: "#b52a3a", l: "#dc4a5c", d: "#7d1a28" },
-  ella: { c: "#c9608e", l: "#eb8ab2", d: "#8f3d62" },
+export const CHAIR_COLORS = {
+  rojo:   { c: "#b52a3a", l: "#dc4a5c", d: "#7d1a28" },
+  rosa:   { c: "#c9608e", l: "#eb8ab2", d: "#8f3d62" },
+  morado: { c: "#6f4fb0", l: "#9478d6", d: "#4a3380" },
+  azul:   { c: "#2f5fb3", l: "#4f86d9", d: "#1f3f80" },
+  verde:  { c: "#2f8a57", l: "#4fb378", d: "#1f5c3a" },
+  negro:  { c: "#2b2b36", l: "#4a4a5a", d: "#16161d" },
+  blanco: { c: "#e6e3dc", l: "#ffffff", d: "#a8a49c" },
 };
+export const CHAIR_DEFAULT = { yo: "rojo", ella: "rosa" };
 const ccache = new Map();
 // layer: "back" (detrás del personaje) o "front" (respaldo delante, cuando ve hacia arriba)
-export function chair(who, dir, layer) {
-  const key = who + dir + layer;
+export function chair(who, dir, layer, color) {
+  const ck = CHAIR_COLORS[color] ? color : CHAIR_DEFAULT[who];
+  const key = ck + dir + layer;
   if (ccache.has(key)) return ccache.get(key);
-  const C = CHAIR_COL[who];
+  const C = CHAIR_COLORS[ck];
   const M = "#3a3a46", MH = "#5d5d6e";
   let img;
-  if (dir === "left") img = flipX(chair(who, "right", layer));
+  if (dir === "left") img = flipX(chair(who, "right", layer, ck));
   else {
     const ax = 10, ay = 26;
     const raw = paint(20, 28, (R) => {
@@ -267,6 +274,10 @@ const special = {
       ".......gg.",
     ];
     rows.forEach((r, y) => [...r].forEach((ch, x) => ch !== "." && R(x + 2, y + 2, 1, 1, ch === "G" ? "#a8f0b0" : "#3fb653")));
+  }),
+  heart: () => paint(14, 14, (R) => {
+    const rows = [".rr..rr.", "rwrrrrrr", "rwrrrrrr", "rrrrrrrr", ".rrrrrr.", "..rrrr..", "...rr..."];
+    rows.forEach((r, y) => [...r].forEach((ch, x) => ch !== "." && R(x + 3, y + 3, 1, 1, ch === "w" ? "#ffd1dc" : "#ff4d7a")));
   }),
   note: () => paint(14, 14, (R) => {
     const o = (x, y, w, h, c) => R(x + 2, y + 1, w, h, c);

@@ -4,9 +4,10 @@ import { Voice } from "./voice.js";
 import { sfx, unlock } from "./sfx.js";
 import { person, chair, itemSprite } from "./art.js";
 import {
-  W, H, DESKS, SLOTS, CHAIR_HOME, LIGHTS, slotRect, deskFront, blocked,
+  W, H, DESKS, SLOTS, CHAIR_HOME, LIGHTS, CORK, CORK_SPOTS, slotRect, deskFront, blocked,
   buildBackground, buildFurniture, drawScreens,
 } from "./world.js";
+import { DECOR, drawRug, sideDrawable, drawTop } from "./decor.js";
 import { currentHours, daylight, applyLighting, drawSky, timeLabel } from "./daylight.js";
 import { spotifyConnected, spotifyLogin, spotifyHandleRedirect, spotifyLogout, spotifyNowPlaying } from "./music.js";
 
@@ -35,7 +36,7 @@ let chosenRole = LS.get("role", null);
 const roomInput = $("#roomInput");
 const hashRoom = new URLSearchParams(location.hash.slice(1)).get("sala");
 roomInput.value = hashRoom || LS.get("room", "");
-$("#demoNote").hidden = !!CONFIG.firebase;
+$("#demoNote").hidden = !!CONFIG.firebase && !new URLSearchParams(location.search).has("demo");
 
 document.querySelectorAll(".role").forEach((btn) => {
   const r = btn.dataset.role;
@@ -69,6 +70,12 @@ function enter() {
 }
 $("#enterBtn").onclick = enter;
 
+// Reintento automático (modo compatible): entra directo
+if (sessionStorage.getItem("vo:autoEnter") === "1" && chosenRole && roomOk(roomInput.value.trim())) {
+  sessionStorage.removeItem("vo:autoEnter");
+  setTimeout(enter, 0);
+}
+
 // Regreso de Spotify: guarda el token y entra directo
 if (CONFIG.spotifyClientId) {
   spotifyHandleRedirect(CONFIG.spotifyClientId).then((ok) => {
@@ -99,6 +106,11 @@ let lastPub = 0, lastPubKey = "";
 let S = 4, K = 4;
 let voiceToken = 0;
 let lastCodeFloat = 0;
+let decor = {}, notes = {};
+let mySalida = null;
+let emoteAnim = null;
+const HUG_DIST = 30;
+const NOTE_COLORS = { amarillo: "#fff59d", rosa: "#f8bbd0", azul: "#a5d6f7", verde: "#c5e1a5", blanco: "#ffffff" };
 
 const canvas = $("#game");
 const g = canvas.getContext("2d");
@@ -127,12 +139,14 @@ async function start(role, room) {
 
   background = buildBackground();
   furniture = buildFurniture();
-  await document.fonts.load('8px "Press Start 2P"').catch(() => {});
+  await Promise.race([document.fonts.load('8px "Press Start 2P"').catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   resize();
   new ResizeObserver(resize).observe($("#canvasWrap"));
 
+  let everConnected = false;
   net.onConnected((c) => {
     $("#connDot").className = "dot " + (c ? "on" : "");
+    if (c) { everConnected = true; $("#netWarn").hidden = true; }
     if (c) {
       net.onDisconnectUpdate("players/" + me, { online: false, voice: 0, moving: false });
       net.update("players/" + me, fullPresence());
@@ -163,6 +177,25 @@ async function start(role, room) {
 
   net.onChildAdded("chat", (k, m) => addMsg(m), 200);
 
+  net.onValue("decor", (v) => { decor = v || {}; });
+  net.onValue("notes", (v) => { notes = v || {}; renderNotes(); });
+  net.onChildAdded("notes", (k, n) => {
+    if (!n || n.ts < joinTs || n.from === me) return;
+    sfx.gift();
+    toast(`📌 ${nameOf(them)} te dejó una notita: “${n.text}”`, true);
+    sysMsg(`📌 ${nameOf(them)} pegó una notita en el corcho`);
+    alertAway(`📌 Notita de ${nameOf(them)}`, n.text);
+  });
+  let lastEmote = null;
+  net.onValue("emotes/" + me, (v) => {
+    if (!v || v.id === lastEmote) return;
+    lastEmote = v.id;
+    if (v.ts < joinTs - 2000) return;
+    playEmote(v.type, false);
+  });
+  mySalida = LS.get("salida:" + me, null);
+  setInterval(tickSalida, 1000);
+
   let lastPoke = null;
   net.onValue("pokes/" + me, (v) => {
     if (!v || v.id === lastPoke) return;
@@ -176,7 +209,7 @@ async function start(role, room) {
     send: (s) => net.push("signal/" + them, { ...s, ts: net.now() }),
     onState: renderVoice,
   });
-  await net.remove("signal/" + me);
+  Promise.resolve(net.remove("signal/" + me)).catch(() => {});
   net.onChildAdded("signal/" + me, (k, s) => {
     net.remove(`signal/${me}/${k}`);
     if (s && s.ts >= joinTs - 1000) voice.handle(s);
@@ -193,13 +226,32 @@ async function start(role, room) {
   });
   setInterval(renderPeople, 15000);
   requestAnimationFrame(loop);
+  // Si la red no deja conectar: primero intenta modo compatible, luego explica
+  if (net.kind === "firebase") setTimeout(() => {
+    if (everConnected) return;
+    if (!net.longPolling) {
+      localStorage.setItem("vo:longpolling", "1");
+      sessionStorage.setItem("vo:autoEnter", "1");
+      location.reload();
+      return;
+    }
+    const w = $("#netWarn");
+    w.innerHTML = "";
+    w.append(el("b", null, "No me puedo conectar desde esta red."),
+      el("span", null, " Parece que bloquea Firebase (firebaseio.com). La oficina se ve, pero no se sincroniza. Prueba con los datos del cel o pide que desbloqueen ese dominio."));
+    const retry = el("button", "px-btn small", "Reintentar");
+    retry.onclick = () => { sessionStorage.setItem("vo:autoEnter", "1"); location.reload(); };
+    w.append(retry);
+    w.hidden = false;
+  }, 9000);
+
 }
 
 function fullPresence() {
   return {
     x: Math.round(pos.x), y: Math.round(pos.y), dir: pos.dir, moving: false,
     sit: sitting, chair: { x: Math.round(myChair.x), y: Math.round(myChair.y), dir: myChair.dir },
-    status: myStatus, statusTs: LS.get("statusTs:" + me, net.now()),
+    status: myStatus, statusTs: LS.get("statusTs:" + me, net.now()), salida: mySalida,
     online: true, holding, music: myMusic,
     voice: voice?.enabled ? (voiceToken ||= Date.now()) : 0,
     tab: document.hidden ? "hidden" : "visible",
@@ -218,6 +270,7 @@ function loop(t) {
   updateRemote();
   updateProximity();
   updatePrompt();
+  updateEmoteBtns();
   draw(t);
   requestAnimationFrame(loop);
 }
@@ -368,12 +421,22 @@ function draw(t) {
 
   b.imageSmoothingEnabled = false;
   b.drawImage(background, 0, 0);
+  drawRug(b, "yo", decor.yo?.rug);
+  drawRug(b, "ella", decor.ella?.rug);
+  drawCorkNotes();
 
   // lista de cosas a dibujar ordenadas por profundidad
   const list = furniture.map((f) => ({
     base: f.base,
-    draw: () => { b.drawImage(f.img, f.x, f.y); if (f.deskOf) drawDeskItems(f.deskOf); },
+    draw: () => { b.drawImage(f.img, f.x, f.y); if (f.deskOf) { drawTop(b, f.deskOf, decor[f.deskOf]?.top); drawDeskItems(f.deskOf); } },
   }));
+  const extraLights = [];
+  for (const who of ["yo", "ella"]) {
+    const sd = sideDrawable(who, decor[who]?.side);
+    if (!sd) continue;
+    list.push({ base: sd.base, draw: () => sd.draw(b) });
+    if (sd.light) extraLights.push({ x: sd.light.x, y: sd.light.y, r: 34, c: "255,210,140", a: 0.55 });
+  }
   for (const c of chars) {
     const typing = c.sit && c.chair.dir === "up" && Math.hypot(c.chair.x - CHAIR_HOME[c.who].x, c.chair.y - CHAIR_HOME[c.who].y) < 14;
     // silla (siempre se ve, aunque la persona no esté)
@@ -383,12 +446,12 @@ function draw(t) {
         const cx = Math.round(c.chair.x), cy = Math.round(c.chair.y);
         const cd = c.chair.dir;
         b.fillStyle = "rgba(20,24,50,.25)"; b.fillRect(cx - 7, cy - 1, 14, 2);
-        b.drawImage(chair(c.who, cd, "back"), cx - 10, cy - 26);
+        b.drawImage(chair(c.who, cd, "back", decor[c.who]?.chair), cx - 10, cy - 26);
         if (c.online && c.sit) {
           const tf = typing && c.online ? Math.floor(t / 170) % 2 : 0;
           b.drawImage(person(c.who, cd, 0, true, tf), cx - 9, cy - 32);
         }
-        if (cd === "up") b.drawImage(chair(c.who, "up", "front"), cx - 10, cy - 26);
+        if (cd === "up") b.drawImage(chair(c.who, "up", "front", decor[c.who]?.chair), cx - 10, cy - 26);
       },
     });
     if (!c.online) continue;
@@ -415,7 +478,7 @@ function draw(t) {
 
   // luz del día / noche
   const on = (who) => chars.find((c) => c.who === who)?.online;
-  applyLighting(b, L, LIGHTS, on);
+  applyLighting(b, L, [...LIGHTS, ...extraLights], on);
   drawScreens(b, t, { yoOn: on("yo"), ellaOn: on("ella"), yoStatus: chars.find((c) => c.who === "yo").status });
   drawSky(b, L, t);
 
@@ -462,6 +525,22 @@ function draw(t) {
     b.globalAlpha = 1 - k * k;
     b.drawImage(itemSprite(f.sprite), Math.round(f.x - 7 + (f.dx || 0) * k), Math.round(f.y - 14 - k * 18));
     b.globalAlpha = 1;
+  }
+
+  // abrazo / besito: corazón grande entre los dos
+  if (emoteAnim) {
+    const k = (now - emoteAnim.t0) / 2400;
+    if (k >= 1 || overlays.length < 2) emoteAnim = null;
+    else {
+      const [o1, o2] = overlays;
+      const mx = (o1.hx + o2.hx) / 2, my = Math.min(o1.hy, o2.hy) - 10;
+      const pulse = Math.floor(now / 180) % 2;
+      const big = itemSprite("heart");
+      const sz = 14 + pulse * 4;
+      b.globalAlpha = k > 0.8 ? (1 - k) / 0.2 : 1;
+      b.drawImage(big, Math.round(mx - sz / 2), Math.round(my - sz / 2 - k * 6), sz, sz);
+      b.globalAlpha = 1;
+    }
   }
 
   // a la pantalla
@@ -603,6 +682,21 @@ function buildHud() {
   $("#invBtn").onclick = () => { renderInventory(); $("#invModal").hidden = false; };
   $("#invClose").onclick = () => ($("#invModal").hidden = true);
   $("#sitBtn").onclick = toggleSit;
+  $("#hugBtn").onclick = () => sendEmote("hug");
+  $("#kissBtn").onclick = () => sendEmote("kiss");
+  $("#notesBtn").onclick = openNotes;
+  $("#notesClose").onclick = () => ($("#notesModal").hidden = true);
+  $("#noteForm").onsubmit = (e) => { e.preventDefault(); addNote(); };
+  document.querySelectorAll("#noteColors button").forEach((btn) => {
+    btn.style.background = NOTE_COLORS[btn.dataset.c];
+    btn.onclick = () => { noteColor = btn.dataset.c; document.querySelectorAll("#noteColors button").forEach((x) => x.classList.toggle("active", x === btn)); };
+  });
+  $("#decorBtn").onclick = openDecor;
+  $("#decorClose").onclick = () => ($("#decorModal").hidden = true);
+  $("#salidaBtn").onclick = openSalida;
+  $("#salidaOk").onclick = () => setSalida($("#salidaInput").value);
+  $("#salidaClear").onclick = () => setSalida(null);
+  $("#salidaCancel").onclick = () => ($("#salidaModal").hidden = true);
   $("#spinBtn").onclick = spin;
   $("#musicBtn").onclick = openMusic;
   $("#voiceBtn").onclick = toggleVoice;
@@ -751,7 +845,7 @@ function renderPeople() {
       el = document.createElement("div");
       el.className = "person";
       el.dataset.who = who;
-      el.innerHTML = `<canvas width="18" height="26"></canvas><div><div class="nm"><span class="dot"></span><span class="n"></span></div><div class="st"></div><div class="since"></div><a class="song" target="_blank" rel="noopener"></a></div>`;
+      el.innerHTML = `<canvas width="18" height="26"></canvas><div><div class="nm"><span class="dot"></span><span class="n"></span></div><div class="st"></div><div class="since"></div><a class="song" target="_blank" rel="noopener"></a><div class="out"></div></div>`;
       el.querySelector("canvas").getContext("2d").drawImage(person(who, "down"), 0, 0);
       el.querySelector(".n").textContent = nameOf(who) + (who === me ? " (tú)" : "");
       el.querySelector(".n").style.color = COLORS[who];
@@ -765,6 +859,7 @@ function renderPeople() {
     el.querySelector(".st").style.color = online ? st.color : "";
     el.querySelector(".since").textContent = online
       ? (p.statusTs ? "desde " + ago(p.statusTs) : "") + (p.tab === "hidden" && who !== me ? " · en otra pestaña" : "") : "";
+    el.querySelector(".out").textContent = salidaLine(who);
     const a = el.querySelector(".song");
     if (online && p.music?.title) { a.hidden = false; a.textContent = "🎵 " + songText(p.music); a.href = songLink(p.music); a.title = songText(p.music); }
     else a.hidden = true;
@@ -960,6 +1055,175 @@ function toast(text, big = false) {
 }
 
 // ============================================================
+//  ABRAZO Y BESITO
+// ============================================================
+function nearThem() {
+  const rp = players[them];
+  if (!rp?.online || !remote.init) return false;
+  return Math.hypot(pos.x - remote.x, pos.y - remote.y) < HUG_DIST;
+}
+let lastNear = null;
+function updateEmoteBtns() {
+  const n = nearThem();
+  if (n === lastNear) return;
+  lastNear = n;
+  $("#hugBtn").disabled = !n; $("#kissBtn").disabled = !n;
+  $("#hugHint").textContent = n ? "" : `Acércate a ${nameOf(them)}`;
+}
+let lastEmoteSent = 0;
+function sendEmote(type) {
+  if (!nearThem() || Date.now() - lastEmoteSent < 2500) return;
+  lastEmoteSent = Date.now();
+  net.set("emotes/" + them, { type, from: me, ts: net.now(), id: Math.random().toString(36).slice(2) });
+  playEmote(type, true);
+}
+function playEmote(type, mine) {
+  const now = performance.now();
+  emoteAnim = { type, t0: now };
+  sfx.love();
+  const sx = mine ? pos.x : remote.x, sy = mine ? pos.y : remote.y;
+  const tx = mine ? remote.x : pos.x, ty = mine ? remote.y : pos.y;
+  if (!sitting && remote.init) pos.dir = Math.abs(remote.x - pos.x) > Math.abs(remote.y - pos.y) ? (remote.x > pos.x ? "right" : "left") : remote.y > pos.y ? "down" : "up";
+  if (type === "kiss") floaters.push({ sprite: "💋", x: (sx + tx) / 2, y: Math.min(sy, ty) - 14, t0: now, dur: 1500 });
+  for (let i = 0; i < 6; i++) {
+    const fromMe = i % 2 === 0;
+    floaters.push({ sprite: i % 3 === 0 ? "heart" : "💕", x: (fromMe ? pos.x : remote.x) + (Math.random() * 10 - 5), y: (fromMe ? pos.y : remote.y) - 20, dx: Math.random() * 14 - 7, t0: now + i * 180, dur: 1600 });
+  }
+  if (!mine) {
+    const txt = type === "hug" ? `🤗 ${nameOf(them)} te dio un abrazo` : `😘 ${nameOf(them)} te dio un besito`;
+    toast(txt, true);
+    alertAway(txt, "💕");
+  }
+}
+
+// ============================================================
+//  NOTITAS EN EL CORCHO
+// ============================================================
+const notesList = () => Object.entries(notes).map(([key, v]) => ({ key, ...v })).sort((a, c) => a.ts - c.ts);
+function drawCorkNotes() {
+  const list = notesList().slice(-CORK_SPOTS.length);
+  list.forEach((n, i) => {
+    const [x, y] = CORK_SPOTS[i];
+    b.fillStyle = "rgba(0,0,0,.25)"; b.fillRect(x + 1, y + 1, 8, 7);
+    b.fillStyle = NOTE_COLORS[n.color] || NOTE_COLORS.amarillo; b.fillRect(x, y, 8, 7);
+    b.fillStyle = "rgba(60,40,60,.45)"; b.fillRect(x + 1, y + 3, 6, 1); b.fillRect(x + 1, y + 5, 4, 1);
+    b.fillStyle = n.from === "yo" ? "#2f6fd6" : "#e8508a"; b.fillRect(x + 3, y, 2, 1);
+  });
+}
+let noteColor = "amarillo";
+function openNotes() { renderNotes(); $("#notesModal").hidden = false; }
+function renderNotes() {
+  const box = $("#notesList");
+  if (!box) return;
+  const list = notesList().reverse();
+  box.innerHTML = "";
+  if (!list.length) box.append(el("div", "empty", "El corcho está vacío. ¡Pega la primera notita!"));
+  for (const n of list) {
+    const row = el("div", "note-row");
+    row.style.background = NOTE_COLORS[n.color] || NOTE_COLORS.amarillo;
+    const info = el("div");
+    info.append(el("div", "note-txt", n.text), el("div", "note-meta", `${nameOf(n.from)} · ${fmtDate(n.ts)}`));
+    const del = el("button", "px-btn small", "✕");
+    del.title = "Quitar del corcho";
+    del.onclick = () => net.remove("notes/" + n.key);
+    row.append(info, del);
+    box.append(row);
+  }
+}
+function addNote() {
+  const text = $("#noteInput").value.trim();
+  if (!text) return;
+  net.push("notes", { from: me, text, color: noteColor, ts: net.now() });
+  $("#noteInput").value = "";
+  sfx.pick();
+}
+
+// ============================================================
+//  DECORAR MI LUGAR
+// ============================================================
+function openDecor() {
+  const box = $("#decorBody");
+  box.innerHTML = "";
+  for (const [cat, def] of Object.entries(DECOR)) {
+    const sec = el("div", "decor-sec");
+    sec.append(el("div", "hud-title", def.label));
+    const row = el("div", "btn-row");
+    const current = decor[me]?.[cat] ?? (cat === "chair" ? null : "none");
+    for (const opt of def.options) {
+      const btn = el("button", "px-btn small", opt.name);
+      if (opt.swatch) btn.style.setProperty("--sw", opt.swatch), btn.classList.add("sw");
+      if (/\p{Extended_Pictographic}/u.test(opt.id)) btn.textContent = `${opt.id} ${opt.name}`;
+      const isCur = current === opt.id || (cat === "chair" && !current && opt.id === (me === "yo" ? "rojo" : "rosa"));
+      btn.classList.toggle("active", isCur);
+      btn.onclick = () => { net.update("decor/" + me, { [cat]: opt.id }); decor[me] = { ...(decor[me] || {}), [cat]: opt.id }; sfx.click(); openDecor(); };
+      row.append(btn);
+    }
+    sec.append(row);
+    box.append(sec);
+  }
+  $("#decorModal").hidden = false;
+}
+
+// ============================================================
+//  HORA DE SALIDA + CUENTA REGRESIVA
+// ============================================================
+function salidaToday(hhmm) {
+  if (!hhmm) return null;
+  const [h, m] = hhmm.split(":").map(Number);
+  const d = new Date(); d.setHours(h, m, 0, 0);
+  return d.getTime();
+}
+const fmtHHMM = (hhmm) => new Date(salidaToday(hhmm)).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+function fmtLeft(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}h ${String(m).padStart(2, "0")}m ${String(x).padStart(2, "0")}s` : `${m}m ${String(x).padStart(2, "0")}s`;
+}
+const salidaOf = (who) => (who === me ? mySalida : players[who]?.online ? players[who]?.salida : players[who]?.salida) || null;
+const fired = {};
+function tickSalida() {
+  const now = Date.now();
+  const mine = salidaToday(salidaOf(me)), theirs = salidaToday(salidaOf(them));
+  const pill = $("#countdown");
+  let txt = "";
+  const both = mine && theirs ? Math.max(mine, theirs) : null;
+  const day = new Date().toDateString();
+  const once = (k, fn) => { if (fired[k] !== day) { fired[k] = day; fn(); } };
+  // avisos cuando llega cada hora
+  if (mine && now >= mine && now - mine < 5000) once("me", () => { sfx.gift(); toast("🏁 ¡Ya es tu hora de salida!", true); });
+  if (theirs && now >= theirs && now - theirs < 5000) once("them", () => { sfx.gift(); toast(`🏃 ${nameOf(them)} ya salió de trabajar`, true); alertAway(`🏃 ${nameOf(them)} ya salió`, "¡Ya casi se ven!"); });
+  if (both && now >= both && now - both < 5000) once("both", () => { sfx.love(); toast("💞 ¡Ya salieron los dos! Hora de verse", true); });
+
+  if (both) {
+    if (now < both) txt = `💞 Para vernos: ${fmtLeft(both - now)}`;
+    else if (now - both < 3 * 3600e3) txt = "💞 ¡Hora de vernos!";
+  } else if (mine) {
+    if (now < mine) txt = `🏁 Salgo en ${fmtLeft(mine - now)}`;
+    else if (now - mine < 3 * 3600e3) txt = "🏁 ¡Ya es hora de salir!";
+  } else if (theirs && now < theirs) txt = `🏁 ${nameOf(them)} sale en ${fmtLeft(theirs - now)}`;
+  if (pill.textContent !== txt) pill.textContent = txt;
+  pill.hidden = !txt;
+  if (Math.floor(now / 1000) % 15 === 0) renderPeople();
+}
+function salidaLine(who) {
+  const hh = salidaOf(who);
+  if (!hh) return "";
+  const t = salidaToday(hh), now = Date.now();
+  return now < t ? `🏁 sale a las ${fmtHHMM(hh)} (en ${fmtLeft(t - now).replace(/ \d+s$/, "")})` : `🏁 salió a las ${fmtHHMM(hh)}`;
+}
+function openSalida() {
+  $("#salidaInput").value = mySalida || "18:00";
+  $("#salidaModal").hidden = false;
+}
+function setSalida(v) {
+  mySalida = v || null;
+  LS.set("salida:" + me, mySalida);
+  pub({ salida: mySalida });
+  $("#salidaModal").hidden = true;
+  tickSalida(); renderPeople();
+}
+
+// ============================================================
 //  CHAT
 // ============================================================
 function addMsg(m) {
@@ -1004,6 +1268,8 @@ function bindInput() {
     if (key === "e") placeGift();
     if (key === "f") toggleSit();
     if (key === "r") spin();
+    if (key === "h") sendEmote("hug");
+    if (key === "k") sendEmote("kiss");
     if (e.key === "Enter") { $("#chatInput").focus(); e.preventDefault(); }
   });
   addEventListener("keyup", (e) => { const k = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase()]; if (k) keys.delete(k); });
@@ -1019,6 +1285,7 @@ function bindInput() {
         if (lx >= s.x && lx < s.x + s.w && ly >= s.y && ly < s.y + s.h) { showItemPop(who, it, e.clientX, e.clientY); return; }
       }
     }
+    if (lx >= CORK.x && lx < CORK.x + CORK.w && ly >= CORK.y && ly < CORK.y + CORK.h) { openNotes(); return; }
     const now = performance.now();
     for (const who of [them, me]) {
       const c = charState(who, now);

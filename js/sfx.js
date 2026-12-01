@@ -28,5 +28,6 @@ export const sfx = {
   gift: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.12, { vol: 0.05, when: i * 0.08 })),
   pick: () => tone(400, 0.1, { slide: 300, vol: 0.05 }),
   spin: () => { for (let i = 0; i < 8; i++) tone(300 + i * 60, 0.09, { type: "triangle", vol: 0.05, when: i * 0.13 * (1 + i * 0.12) }); },
+  love: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.16, { type: "triangle", vol: 0.08, when: i * 0.11 })),
   status: () => { tone(700, 0.05, { type: "triangle", vol: 0.07 }); tone(1050, 0.07, { type: "triangle", vol: 0.07, when: 0.05 }); },
 };

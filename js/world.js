@@ -13,6 +13,8 @@ export const CHAIR_HOME = {
   yo:   { x: 76,  y: 136, dir: "up" },
   ella: { x: 244, y: 136, dir: "up" },
 };
+export const CORK = { x: 33, y: 11, w: 38, h: 28 };
+export const CORK_SPOTS = [[37, 15], [47, 14], [57, 16], [39, 26], [50, 26], [60, 25]];
 export const deskFront = (who) => ({ x: DESKS[who].x + 36, y: 128 });
 
 // Huecos para regalos sobre la cubierta (x relativo, línea base). Orden de llenado.
@@ -67,8 +69,6 @@ export function buildBackground() {
     R(156, 14, 9, 9, "#1b1926"); R(157, 15, 7, 7, "#f4f1ea"); R(160, 16, 1, 3, "#333"); R(160, 18, 2, 1, "#333");
     // corcho con notas (lado de José)
     R(33, 11, 38, 28, "#1b1926"); R(34, 12, 36, 26, "#8a5a3a"); R(35, 13, 34, 24, "#c89463");
-    [[37, 15, "#fff59d"], [46, 14, "#ffffff"], [56, 16, "#a5d6f7"], [39, 25, "#f8bbd0"], [50, 26, "#c5e1a5"], [60, 25, "#fff59d"]]
-      .forEach(([x, y, c]) => { R(x, y, 8, 7, c); R(x + 3, y, 2, 1, "#e53935"); R(x + 1, y + 3, 6, 1, "rgba(0,0,0,.18)"); });
     // póster de gráfica
     R(76, 9, 22, 30, "#1b1926"); R(77, 10, 20, 28, "#f4f1ea");
     R(79, 30, 3, 6, "#5276b3"); R(83, 25, 3, 11, "#e8323c"); R(87, 20, 3, 16, "#5cc46a"); R(91, 15, 3, 21, "#ffb340");
@@ -181,7 +181,7 @@ function desk(R, top) {
   R(57, top + 16, 14, 8, D.panelD); R(59, top + 19, 10, 1, D.metalH);
 }
 
-function plant(R, w, h) {
+export function plant(R, w, h) {
   const px = (w - 10) / 2 | 0;
   R(px, h - 10, 10, 10, "#8a5a3a"); R(px, h - 10, 10, 2, "#a87250"); R(px + 1, h - 3, 8, 1, "#6e452c");
   const L = "#4caf50", G = "#2e7d32", Lh = "#7ccf6a";

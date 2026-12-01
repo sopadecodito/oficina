@@ -39,6 +39,8 @@
       <div id="canvasWrap">
         <canvas id="game"></canvas>
         <div id="clock"></div>
+        <div id="countdown" hidden></div>
+        <div id="netWarn" class="panel" hidden></div>
         <div id="prompt" hidden></div>
         <div id="toasts"></div>
         <div id="itemPop" class="panel" hidden></div>
@@ -59,10 +61,21 @@
           </div>
         </div>
         <div class="hud-group">
-          <span class="hud-title">Silla y música</span>
+          <span class="hud-title">Juntos</span>
+          <div class="btn-row">
+            <button id="hugBtn" class="px-btn pink" disabled>🤗 Abrazo</button>
+            <button id="kissBtn" class="px-btn pink" disabled>😘 Besito</button>
+            <span id="hugHint" class="voice-info"></span>
+            <button id="notesBtn" class="px-btn">📌 Corcho</button>
+            <button id="salidaBtn" class="px-btn">🏁 Mi salida</button>
+          </div>
+        </div>
+        <div class="hud-group">
+          <span class="hud-title">Mi lugar</span>
           <div class="btn-row">
             <button id="sitBtn" class="px-btn">🪑 Sentarme</button>
             <button id="spinBtn" class="px-btn" hidden>🔄 Girar</button>
+            <button id="decorBtn" class="px-btn">🖌️ Decorar</button>
             <button id="musicBtn" class="px-btn">🎵 Mi música</button>
           </div>
         </div>
@@ -72,10 +85,10 @@
             <button id="voiceBtn" class="px-btn">🎤 Activar voz</button>
             <button id="muteBtn" class="px-btn" hidden>🔈 Silenciar</button>
             <span id="voiceInfo" class="voice-info">Apagada</span>
+            <label class="check"><input type="checkbox" id="autoSilence" /> Pausar en llamada/junta</label>
           </div>
-          <label class="check"><input type="checkbox" id="autoSilence" /> Pausar voz cuando estoy en llamada/junta</label>
         </div>
-        <p class="keys">Muévete con <b>WASD</b>/flechas o con clic · <b>F</b> sentarte/pararte · <b>R</b> girar la silla · <b>E</b> dejar regalo · <b>Enter</b> chatear · clic en alguien para ver qué hace</p>
+        <p class="keys">Muévete con <b>WASD</b>/flechas o con clic · <b>F</b> sentarte/pararte · <b>R</b> girar la silla · <b>E</b> dejar regalo · <b>H</b> abrazo · <b>K</b> besito · <b>Enter</b> chatear · clic en alguien para ver qué hace</p>
       </div>
     </main>
 
@@ -84,7 +97,7 @@
       <section id="chat" class="panel">
         <div class="chat-head">💬 Chat <span id="connDot" class="dot"></span></div>
         <div id="messages"></div>
-        <form id="chatForm">
+        <form id="chatForm" onsubmit="return false">
           <input id="chatInput" maxlength="400" autocomplete="off" placeholder="Escribe algo bonito…" />
           <button class="px-btn small">➤</button>
         </form>
@@ -115,6 +128,46 @@
       <p class="hint">Los regalos que guardas de tu escritorio se quedan aquí para siempre.</p>
       <div id="invList"></div>
       <div class="btn-row end"><button id="invClose" class="px-btn">Cerrar</button></div>
+    </div>
+  </div>
+
+  <!-- ======= Corcho ======= -->
+  <div id="notesModal" class="overlay" hidden>
+    <div class="panel modal">
+      <h2>📌 Corcho de notitas</h2>
+      <form id="noteForm" class="note-form">
+        <input id="noteInput" maxlength="100" autocomplete="off" placeholder="Suerte en tu junta, te veo a las 6…" />
+        <div id="noteColors" class="btn-row">
+          <button type="button" data-c="amarillo" class="active"></button><button type="button" data-c="rosa"></button><button type="button" data-c="azul"></button><button type="button" data-c="verde"></button><button type="button" data-c="blanco"></button>
+          <button class="px-btn pink" type="submit">Pegar</button>
+        </div>
+      </form>
+      <div id="notesList"></div>
+      <div class="btn-row end"><button id="notesClose" class="px-btn">Cerrar</button></div>
+    </div>
+  </div>
+
+  <!-- ======= Decorar ======= -->
+  <div id="decorModal" class="overlay" hidden>
+    <div class="panel modal">
+      <h2>🖌️ Decorar mi lugar</h2>
+      <p class="hint">Se guarda al instante y lo ven los dos.</p>
+      <div id="decorBody"></div>
+      <div class="btn-row end"><button id="decorClose" class="px-btn">Listo</button></div>
+    </div>
+  </div>
+
+  <!-- ======= Salida ======= -->
+  <div id="salidaModal" class="overlay" hidden>
+    <div class="panel modal small-modal">
+      <h2>🏁 ¿A qué hora sales hoy?</h2>
+      <label class="field"><span>Hora de salida</span><input id="salidaInput" type="time" /></label>
+      <p class="hint">Si los dos la ponen, sale la cuenta regresiva para verse.</p>
+      <div class="btn-row end">
+        <button id="salidaClear" class="px-btn">Quitar</button>
+        <button id="salidaCancel" class="px-btn">Cancelar</button>
+        <button id="salidaOk" class="px-btn pink">Guardar</button>
+      </div>
     </div>
   </div>
 

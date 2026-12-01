@@ -2,16 +2,18 @@
 // Ambas exponen la misma API mínima basada en rutas.
 
 export async function createBackend(config, room) {
-  if (config.firebase) return firebaseBackend(config.firebase, room);
+  const demo = new URLSearchParams(location.search).has("demo");
+  if (config.firebase && !demo) return firebaseBackend(config.firebase, room);
   return localBackend(room);
 }
 
-const FB = "https://www.gstatic.com/firebasejs/10.12.2";
-
 async function firebaseBackend(fbConfig, room) {
-  const { initializeApp } = await import(`${FB}/firebase-app.js`);
-  const db = await import(`${FB}/firebase-database.js`);
-  const app = initializeApp(fbConfig);
+  // SDK empaquetado en el repo (no depende de gstatic.com, que algunas redes bloquean)
+  const db = await import("./vendor/firebase.js");
+  // Modo compatible: long-polling por HTTPS en vez de WebSockets (para redes corporativas)
+  const longPolling = localStorage.getItem("vo:longpolling") === "1";
+  if (longPolling) db.forceLongPolling();
+  const app = db.initializeApp(fbConfig);
   const d = db.getDatabase(app);
   const r = (p) => db.ref(d, `rooms/${room}/${p}`);
   let offset = 0;
@@ -19,6 +21,7 @@ async function firebaseBackend(fbConfig, room) {
 
   return {
     kind: "firebase",
+    longPolling,
     now: () => Date.now() + offset,
     set: (p, v) => db.set(r(p), v),
     update: (p, v) => db.update(r(p), v),
@@ -47,8 +50,9 @@ function localBackend(room) {
     scheduled = true;
     queueMicrotask(() => { scheduled = false; for (const l of [...listeners]) l(); });
   };
-  const save = () => { localStorage.setItem(KEY, JSON.stringify(tree)); bc.postMessage(1); notify(); };
-  bc.onmessage = () => { tree = load(); notify(); };
+  // El árbol viaja dentro del mensaje: localStorage entre pestañas puede llegar tarde.
+  const save = () => { const str = JSON.stringify(tree); localStorage.setItem(KEY, str); bc.postMessage(str); notify(); };
+  bc.onmessage = (e) => { try { tree = JSON.parse(e.data); } catch { tree = load(); } notify(); };
 
   const parts = (p) => p.split("/").filter(Boolean);
   const get = (p) => parts(p).reduce((o, k) => (o == null ? undefined : o[k]), tree);
@@ -68,7 +72,6 @@ function localBackend(room) {
 
   const disconnectOps = [];
   addEventListener("pagehide", () => {
-    tree = load();
     for (const [p, v] of disconnectOps) for (const k in v) setAt(`${p}/${k}`, v[k]);
     save();
   });
@@ -76,9 +79,9 @@ function localBackend(room) {
   const api = {
     kind: "local",
     now: () => Date.now(),
-    set(p, v) { tree = load(); setAt(p, v); save(); },
-    update(p, v) { tree = load(); for (const k in v) setAt(`${p}/${k}`, v[k]); save(); },
-    remove(p) { tree = load(); setAt(p, null); save(); },
+    set(p, v) { setAt(p, v); save(); },
+    update(p, v) { for (const k in v) setAt(`${p}/${k}`, v[k]); save(); },
+    remove(p) { setAt(p, null); save(); },
     push(p, v) { const k = pushKey(); api.set(`${p}/${k}`, v); return k; },
     onValue(p, cb) {
       let last;

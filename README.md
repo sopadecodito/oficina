@@ -45,12 +45,20 @@ La config de Firebase no es secreta (siempre viaja al navegador). Lo que protege
 | Silla | Empiezas sentado. **F** o 🪑 para pararte/sentarte (si estás lejos, caminas solo a tu silla). La silla de José es giratoria: sentado, muévete y **ruedas con la silla** por la oficina; **R** o 🔄 para **dar vueltas**. Ella también lo ve |
 | Música | **🎵 Mi música**: escribe "Canción — Artista" (y un link si quieres). Aparece en tu tarjeta, con una notita sobre tu personaje y al hacer clic en ti. Con Spotify conectado se actualiza sola (ver abajo) |
 | Hora real | La oficina sigue la hora de tu compu: mañana con luz clara, a las 5 pm un atardecer naranja que pinta toda la oficina, y de noche cielo con estrellas y luna mientras se prenden la lámpara, los monitores y la máquina de snacks |
+| Abrazo y besito | Cuando sus personajes están cerca se activan **🤗 Abrazo** (H) y **😘 Besito** (K): sale un corazón grande con corazoncitos en las pantallas de los dos y le llega el aviso al otro |
+| Corcho | **📌 Corcho**, o clic en el corcho de la pared: pegan notitas de colores que se quedan ahí. En la pared se ven las últimas 6 y te avisa cuando el otro pega una |
+| Decorar | **🖌️ Decorar**: color de tu silla, tapete, algo junto a tu escritorio (planta, cactus, lámpara que se prende de noche, osito, libros, bocina) y una figurita sobre tu pantalla. Lo ven los dos |
+| Hora de salida | **🏁 Mi salida**: cada quien pone a qué hora sale. Arriba a la derecha aparece la cuenta regresiva ("Para vernos: 2h 14m") hasta que salgan los dos, con aviso cuando sale cada quien |
 | Ver a alguien | Clic en un personaje: estatus, desde cuándo y qué canción escucha |
 | Ausente | Si alguien está en otra pestaña, su personaje muestra "zZ" y su punto se pone amarillo |
 
 ## Ver otras horas del día
 
 Agrega `?hora=17` a la dirección (antes del `#`) para ver la oficina a esa hora, por ejemplo `https://TU-USUARIO.github.io/oficina/?hora=17#sala=...`. Con `?rapido` pasa una hora por segundo.
+
+## Probar sin tocar sus datos
+
+Agrega `?demo` a la dirección (por ejemplo `.../oficina/?demo#sala=prueba-local-123`) y la página usa el modo demo entre pestañas de tu navegador, aunque Firebase ya esté configurado.
 
 ## Spotify automático (opcional)
 
@@ -89,6 +97,7 @@ js/world.js           mapa, muebles, colisiones, pantallas animadas
 js/art.js             personajes, sillas y sprites pixel art
 js/daylight.js        ciclo de día/noche con la hora real
 js/music.js           Spotify (opcional)
+js/decor.js           decoración de cada lugar
 js/voice.js           voz WebRTC 1 a 1
 js/net.js             Firebase o modo demo
 js/sfx.js             sonidos chiptune
